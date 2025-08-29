@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Simple Social Media App</title>
+  <style>
+    body { font-family: Arial; padding: 20px; }
+    input, button { margin: 5px; }
+    img { margin-top: 5px; }
+  </style>
+</head>
+<body>
+
+  <!-- Register Section -->
+  <div id="registerSection">
+    <h2>Register</h2>
+    <input id="regUser" placeholder="Username"><br>
+    <input id="regEmail" placeholder="Email"><br>
+    <input id="regPass" placeholder="Password"><br>
+    <button onclick="register()">Register</button>
+    <button onclick="showSection('loginSection')">Go to Login</button>
+  </div>
+
+  <!-- Login Section -->
+  <div id="loginSection" style="display:none">
+    <h2>Login</h2>
+    <input id="loginEmail" placeholder="Email"><br>
+    <input id="loginPass" placeholder="Password"><br>
+    <button onclick="login()">Login</button>
+    <button onclick="showSection('registerSection')">Go to Register</button>
+  </div>
+
+  <!-- Create Post Section -->
+  <div id="createPostSection" style="display:none">
+    <h2>Create Post</h2>
+    <input id="caption" placeholder="Caption"><br>
+    <input type="file" id="image"><br>
+    <button onclick="createPost()">Post</button>
+    <button onclick="showSection('postsSection')">View Posts</button>
+  </div>
+
+  <!-- Posts Section -->
+  <div id="postsSection" style="display:none">
+    <h2>Posts</h2>
+    <div id="posts"></div>
+    <button onclick="showSection('createPostSection')">Create Post</button>
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script>
+    let token = '';
+    const socket = io();
+
+    // Show notifications for new posts
+    socket.on('newPost', (data) => {
+      alert(data.message);
+      loadPosts();
+    });
+
+    // Show notifications for likes
+    socket.on('liked', (data) => {
+      console.log(data.message, 'Total Likes:', data.likes);
+      loadPosts();
+    });
+
+    // Section switcher
+    function showSection(sectionId) {
+      const sections = ['registerSection','loginSection','createPostSection','postsSection'];
+      sections.forEach(id => document.getElementById(id).style.display = 'none');
+      document.getElementById(sectionId).style.display = 'block';
+    }
+
+    // Register
+    async function register() {
+      const res = await fetch('/auth/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          username: document.getElementById('regUser').value,
+          email: document.getElementById('regEmail').value,
+          password: document.getElementById('regPass').value
+        })
+      });
+      const data = await res.json();
+      alert(data.message);
+      showSection('loginSection');
+    }
+
+    // Login
+    async function login() {
+      const res = await fetch('/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: document.getElementById('loginEmail').value,
+          password: document.getElementById('loginPass').value
+        })
+      });
+      const data = await res.json();
+      if(data.token) {
+        token = data.token;
+        alert('Logged in!');
+        showSection('createPostSection');
+        loadPosts();
+      } else {
+        alert(data.message);
+      }
+    }
+
+    // Create post
+    async function createPost() {
+      const formData = new FormData();
+      formData.append('caption', document.getElementById('caption').value);
+      formData.append('image', document.getElementById('image').files[0]);
+      formData.append('token', token);
+
+      const res = await fetch('/post', { method: 'POST', body: formData });
+      const data = await res.json();
+      alert(data.message);
+      showSection('postsSection');
+      loadPosts();
+    }
+
+    // Load posts
+    async function loadPosts() {
+      const res = await fetch('/posts');
+      const posts = await res.json();
+      const postsDiv = document.getElementById('posts');
+      postsDiv.innerHTML = '';
+      posts.forEach(p => {
+        const div = document.createElement('div');
+        div.innerHTML = `
+          <img src="/uploads/${p.image}" width="100"><br>
+          <strong>Caption:</strong> ${p.caption}<br>
+          <strong>Likes:</strong> ${p.likes} 
+          <button onclick="like('${p._id}')">Like</button>
+          <hr>
+        `;
+        postsDiv.appendChild(div);
+      });
+    }
+
+    // Like a post
+    async function like(id) {
+      await fetch('/like/' + id, { method: 'POST' });
+    }
+
+  </script>
+</body>
+</html>
